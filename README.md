@@ -43,6 +43,15 @@ Before installing, make sure you have:
 
 You have three options for installing the plugin in VS Code. Pick whichever fits your workflow.
 
+### Agent harnesses
+
+VS Code runs Copilot chat sessions in an agent harness. The **Copilot** harness (the GitHub Copilot SDK, the same engine as the Copilot CLI) is the default for new chats. The **Local** harness is deprecated, and VS Code removes it in February 2027. This plugin supports both until then.
+
+- Pick the harness before you install, and use the same harness to verify the result (see [Verify](#verify)).
+- A plugin installed from a marketplace on the Copilot harness lives under `~/.copilot/installed-plugins/<marketplace>/<plugin>/` (`$COPILOT_HOME` replaces `~/.copilot`). One installed from source on the Local harness lives under `~/.vscode/agent-plugins/`. `/jfrog-init` and the MCP alignment hook look in both places.
+- Install the plugin from the Agent Customizations editor, from **Chat: Install Plugin from Source**, or with the deep links below. In a Copilot-harness chat, the `/plugin` dashboard lists installed plugins and offers **Update** for one with a newer version.
+- In the Copilot harness, MCP servers are read from `~/.copilot/mcp-config.json` and a workspace `.mcp.json`, not from the editor's `mcp.json`. Plugin MCP servers travel with the plugin.
+
 ### Option 1 — Magic link (recommended)
 
 1. From the JFrog Platform, navigate to **AI/ML → Registry → Your Project → MCP Servers**.
