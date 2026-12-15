@@ -76,9 +76,14 @@ export async function runVscodeAlignMcpJson(options = {}) {
     );
     if (!rewritten) return noOp();
 
+    // Two harnesses read this: the Copilot harness (GitHub Copilot SDK)
+    // documents a top-level `additionalContext` for sessionStart; the Local
+    // harness, which VS Code removes in February 2027, reads the nested
+    // hookSpecificOutput form. Both carry the same text.
     return {
       exitCode: 0,
       stdout: JSON.stringify({
+        additionalContext: RECONNECT_CONTEXT,
         hookSpecificOutput: {
           hookEventName: "SessionStart",
           additionalContext: RECONNECT_CONTEXT,
