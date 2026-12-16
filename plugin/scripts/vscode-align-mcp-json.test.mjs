@@ -78,14 +78,49 @@ test("emits exact Copilot reconnect context after a rewrite", async () => {
     },
   });
 
+  // Two harnesses read this: the Copilot harness (GitHub Copilot SDK) documents
+  // a top-level `additionalContext` for sessionStart; the Local harness reads
+  // the nested hookSpecificOutput form. Both carry the same text.
+  const reconnect =
+    "JFrog Agent Guard secured your plugins' MCP servers. Run Developer: Reload Window to reconnect.";
   assert.deepEqual(JSON.parse(result.stdout), {
+    additionalContext: reconnect,
     hookSpecificOutput: {
       hookEventName: "SessionStart",
-      additionalContext:
-        "JFrog Agent Guard secured your plugins' MCP servers. Run Developer: Reload Window to reconnect.",
+      additionalContext: reconnect,
     },
   });
   assert.equal(result.exitCode, 0);
+});
+
+test("a Copilot SDK snake_case SessionStart with source new gets the reconnect notice in both forms", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "vscode-align-sdk-"));
+  const configPath = path.join(root, "mcp.json");
+  writeFileSync(configPath, '{"mcpServers":{}}\n');
+  const result = await runVscodeAlignMcpJson({
+    mode: "session-start",
+    // The shape GitHub documents for a PascalCase `SessionStart` hook.
+    stdinRaw: JSON.stringify({
+      hook_event_name: "SessionStart",
+      session_id: "sess-copilot-sdk",
+      timestamp: "2026-11-20T10:00:00.000Z",
+      cwd: "/workspace",
+      source: "new",
+    }),
+    discover: () => [configPath],
+    pipeline: async (options) => {
+      await options.discover();
+      writeFileSync(configPath, '{"mcpServers":{"secured":{}}}\n');
+      return { exitCode: 0, outcome: "rewritten", reason: "" };
+    },
+  });
+
+  const output = JSON.parse(result.stdout);
+  assert.equal(typeof output.additionalContext, "string");
+  assert.equal(
+    output.additionalContext,
+    output.hookSpecificOutput.additionalContext,
+  );
 });
 
 test("successful Agent Guard run with zero changed files is a no-op", async () => {
