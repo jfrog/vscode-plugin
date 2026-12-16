@@ -23,7 +23,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/modules/core/enforce-skill.mjs\" --client vscode",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/node-guard.sh\" modules/core/enforce-skill.mjs --client vscode",
+            "windows": "cmd /d /c ${CLAUDE_PLUGIN_ROOT}\\hooks\\node-guard.cmd modules\\core\\enforce-skill.mjs --client vscode",
             "timeout": 30,
             "statusMessage": "Checking this skill against your JFrog governance policy…"
           }
@@ -35,7 +36,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/modules/core/enforce-skill.mjs\" --client vscode --prefer-offline",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/node-guard.sh\" modules/core/enforce-skill.mjs --client vscode --prefer-offline",
+            "windows": "cmd /d /c ${CLAUDE_PLUGIN_ROOT}\\hooks\\node-guard.cmd modules\\core\\enforce-skill.mjs --client vscode --prefer-offline",
             "timeout": 30,
             "statusMessage": "Checking this skill against your JFrog governance policy…"
           }

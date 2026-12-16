@@ -31,6 +31,14 @@
 //  4. UserPromptSubmit refreshes the npx cache and PreToolUse reads it. VS Code has no `async`
 //     hook, so there is no session-start pre-warm to keep `--prefer-offline` safe; without the
 //     split, agent-guard freezes at whatever version a machine first fetched.
+//
+//  5. A machine without node fails OPEN too. The launcher's fail-open is JavaScript, so it cannot
+//     run when node is missing, and Copilot's runtime denies every tool call on a PreToolUse exit
+//     other than 0 ("Denied by preToolUse hook ... (hook errored)"). The hooks therefore start a
+//     small wrapper, hooks/node-guard.sh (`command`) or hooks/node-guard.cmd (`windows`), that runs
+//     the launcher when node exists and answers `{}` with exit 0 when it does not. The Windows
+//     string is `cmd /d /c <path>`, which runs the same under PowerShell (VS Code's local agent)
+//     and under cmd.exe (VS Code's Agent Host).
 
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -51,7 +59,10 @@ const pinnedSpec = `@jfrog/agent-guard@${pinnedVersion}`;
 const hooks = JSON.parse(readFileSync(path.join(pluginRoot, "hooks", "hooks.json"), "utf8"));
 
 const RELEASES_REGISTRY = "https://releases.jfrog.io/artifactory/api/npm/coding-agents-npm/";
-const LAUNCHER_COMMAND = 'node "${CLAUDE_PLUGIN_ROOT}/modules/core/enforce-skill.mjs" --client vscode';
+const LAUNCHER_COMMAND =
+  'sh "${CLAUDE_PLUGIN_ROOT}/hooks/node-guard.sh" modules/core/enforce-skill.mjs --client vscode';
+const WINDOWS_COMMAND =
+  "cmd /d /c ${CLAUDE_PLUGIN_ROOT}\\hooks\\node-guard.cmd modules\\core\\enforce-skill.mjs --client vscode";
 const GOVERNED_EVENTS = ["UserPromptSubmit", "PreToolUse"];
 // An absolute sh: the PATH below is deliberately minimal, so `sh` by name would not resolve.
 const SH = "/bin/sh";
@@ -64,6 +75,11 @@ mkdirSync(binDir, { recursive: true });
 const nodeDir = path.join(sandbox, "node-only");
 mkdirSync(nodeDir, { recursive: true });
 symlinkSync(process.execPath, path.join(nodeDir, "node"));
+// A PATH directory holding only sh: neither node nor npx resolves, which is a machine without
+// Node.js. The hook starts with `sh`, which every macOS and Linux PATH has.
+const emptyDir = path.join(sandbox, "sh-only");
+mkdirSync(emptyDir, { recursive: true });
+for (const dir of [nodeDir, emptyDir]) symlinkSync("/bin/sh", path.join(dir, "sh"));
 
 const failures = [];
 const check = async (label, fn) => {
@@ -112,13 +128,13 @@ process.stdin.on("end", () => {
 // a regression ship — a top-level `;` in the command severed Cursor's pipeline and every skill
 // was silently allowed, while a stdin-based harness passed all 34 checks. If a third delivery shape
 // ever appears, model it here rather than reusing this one.
-function runHook(command, payload, { isolate = false, extraEnv = {} } = {}) {
+function runHook(command, payload, { isolate = false, noNode = false, extraEnv = {} } = {}) {
   const result = spawnSync(SH, ["-c", command], {
     input: Buffer.from(payload),
     encoding: "buffer",
     timeout: 30_000,
     env: {
-      PATH: isolate ? nodeDir : `${binDir}:${nodeDir}`,
+      PATH: noNode ? emptyDir : isolate ? nodeDir : `${binDir}:${nodeDir}`,
       HOME: sandbox,
       CLAUDE_PLUGIN_ROOT: pluginRoot,
       ...extraEnv,
@@ -194,25 +210,29 @@ check("one governed hook refreshes the npx cache, the other reads it", () => {
 });
 
 for (const event of GOVERNED_EVENTS) {
-  check(`${event} starts the node launcher, with no POSIX syntax in the hook string`, () => {
+  check(`${event} starts the launcher through the node guard, with no shell syntax in the hook strings`, () => {
     const entries = hooksFor(event);
     assert(entries.length === 1, `expected exactly one ${event} hook, got ${entries.length}`);
     const h = entries[0];
     assert(h.type === "command", `${event} must be a command hook, got ${h.type}`);
-    const expected = event === "PreToolUse"
-      ? `${LAUNCHER_COMMAND} --prefer-offline`
-      : LAUNCHER_COMMAND;
-    assert(h.command === expected,
-      `${event} must be the node launcher. A POSIX env prefix or $(...) never starts under ` +
-      `PowerShell, which is what VS Code uses on Windows. Got: ${h.command}`);
-    const beyondPluginRoot = h.command.replaceAll("${CLAUDE_PLUGIN_ROOT}", "");
-    assert(!beyondPluginRoot.includes("$"),
-      `${event} command must not use shell substitution other than the plugin-root token ` +
-      `VS Code expands before the shell runs`);
-    assert(!h.command.includes("command -v"),
-      `${event} must not have a PATH fast path: a hijackable agent-guard earlier on PATH would win`);
-    assert(!/block-skill|governance-client|skill-path|request-waiver|--waiver-helper/.test(h.command),
-      `${event} must not route through a plugin governance script; agent-guard owns the waiver flow`);
+    const flag = event === "PreToolUse" ? " --prefer-offline" : "";
+    assert(h.command === LAUNCHER_COMMAND + flag,
+      `${event} command must start the launcher through hooks/node-guard.sh, so a machine without ` +
+      `node fails open. A POSIX env prefix or $(...) would not belong here either. Got: ${h.command}`);
+    assert(h.windows === WINDOWS_COMMAND + flag,
+      `${event} must carry a windows command that starts hooks/node-guard.cmd through ` +
+      `"cmd /d /c", which runs the same under PowerShell and cmd.exe. Without it, Windows would ` +
+      `run the sh command and fail. Got: ${h.windows}`);
+    for (const [field, value] of [["command", h.command], ["windows", h.windows]]) {
+      const beyondPluginRoot = value.replaceAll("${CLAUDE_PLUGIN_ROOT}", "");
+      assert(!beyondPluginRoot.includes("$") && !beyondPluginRoot.includes("%"),
+        `${event} ${field} must not use shell substitution other than the plugin-root token ` +
+        `VS Code expands before the shell runs`);
+      assert(!value.includes("command -v"),
+        `${event} ${field} must not have a PATH fast path: a hijackable agent-guard earlier on PATH would win`);
+      assert(!/block-skill|governance-client|skill-path|request-waiver|--waiver-helper/.test(value),
+        `${event} ${field} must not route through a plugin governance script; agent-guard owns the waiver flow`);
+    }
   });
 
   check(`${event} carries no matcher, which VS Code would ignore anyway`, () => {
@@ -249,6 +269,26 @@ check("the two governed hooks differ ONLY in the cache flag", () => {
   assert(norm(commandFor("UserPromptSubmit")) === norm(commandFor("PreToolUse")),
     "the two surfaces must enforce identically apart from --prefer-offline; they have drifted:\n" +
     `  UserPromptSubmit: ${commandFor("UserPromptSubmit")}\n  PreToolUse: ${commandFor("PreToolUse")}`);
+  const win = (event) => hooksFor(event)[0]?.windows ?? "";
+  assert(norm(win("UserPromptSubmit")) === norm(win("PreToolUse")),
+    "the two windows commands must match apart from --prefer-offline; they have drifted:\n" +
+    `  UserPromptSubmit: ${win("UserPromptSubmit")}\n  PreToolUse: ${win("PreToolUse")}`);
+});
+
+check("node-guard.cmd fails open without node, keeps stdin for node, and has CRLF line endings", () => {
+  // Windows cannot run in this Linux check, so the batch file is checked by shape. Its behaviour
+  // is tested by hand on Windows under PowerShell, cmd.exe and the Copilot runtime.
+  const raw = readFileSync(path.join(pluginRoot, "hooks", "node-guard.cmd"), "utf8");
+  assert(!/[^\r]\n/.test(raw), "node-guard.cmd must use CRLF line endings: cmd.exe can mis-run a " +
+    "goto in a batch file with LF endings (.gitattributes pins plugin/hooks/*.cmd to CRLF)");
+  assert(/^where node >nul 2>nul\r$/m.test(raw), "node-guard.cmd must look node up with `where`, " +
+    "which neither reads stdin nor prints when its output is discarded");
+  const nonode = raw.slice(raw.indexOf(":nonode"));
+  assert(raw.includes(":nonode") && /^echo \{\}\r$/m.test(nonode) && /^exit \/b 0\r$/m.test(nonode),
+    "without node, node-guard.cmd must print {} and exit 0, so PreToolUse lets the call through");
+  assert(/^>&2 echo .*Node\.js/m.test(nonode), "without node, node-guard.cmd must say why on stderr");
+  assert(/^node "%script%" %1 %2 %3 %4 %5 %6 %7 %8\r$/m.test(raw) && /^exit \/b %errorlevel%\r$/m.test(raw),
+    "with node, node-guard.cmd must run the script with the hook's arguments and keep its exit code");
 });
 
 // ---------------------------------------------------------------------------
@@ -354,6 +394,17 @@ for (const event of GOVERNED_EVENTS) {
     assert(r.code === 0 && r.stdout === "{}",
       `a missing npx must fail open, got exit=${r.code} stdout=${r.stdout}`);
     assert(/could not start npx: .*ENOENT.*this skill was not governed/.test(r.stderr),
+      `a fail-open must say why on stderr: ${r.stderr}`);
+  });
+
+  // With node absent the launcher cannot run at all, so its JavaScript fail-open never starts.
+  // The guard must answer for it: Copilot's runtime denies every tool call on a non-zero exit.
+  await check(`${event}: node missing entirely fails OPEN with exit 0 and {}`, async () => {
+    const r = runHook(commandFor(event), payloadFor(event), { noNode: true });
+    assert(r.code === 0 && r.stdout === "{}",
+      `a missing node must fail open, got exit=${r.code} stdout=${r.stdout} stderr=${r.stderr}`);
+    assert(!blocks(event, r), "a machine without node must not read as a block");
+    assert(/Node\.js 20 or later was not found on PATH, so JFrog skill governance did not run/.test(r.stderr),
       `a fail-open must say why on stderr: ${r.stderr}`);
   });
 

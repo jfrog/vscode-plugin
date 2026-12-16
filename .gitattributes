@@ -1,0 +1,2 @@
+plugin/hooks/*.cmd text eol=crlf
+plugin/hooks/*.sh text eol=lf
