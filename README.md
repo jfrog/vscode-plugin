@@ -5,7 +5,7 @@ The official JFrog plugin for [Visual Studio Code](https://code.visualstudio.com
 Paste this into your browser:
 
 ```
-vscode://chat-plugin/install?source=jfrog/vscode-plugin
+vscode://chat-plugin/install?source=jfrog%2Fvscode-plugin&plugin=jfrog
 ```
 
 ---
@@ -52,7 +52,7 @@ You have three options for installing the plugin in VS Code. Pick whichever fits
 Alternatively, paste this into your browser:
 
 ```
-vscode://chat-plugin/install?source=jfrog/vscode-plugin
+vscode://chat-plugin/install?source=jfrog%2Fvscode-plugin&plugin=jfrog
 ```
 
 VS Code opens, prompts you to install the plugin, and asks you to **Trust** the source.
