@@ -11,7 +11,7 @@ import {
   readStdin,
 } from "../modules/core/io.mjs";
 import {
-  DEFAULT_AGENT_GUARD_VERSION,
+  MCP_AGENT_GUARD_VERSION,
   runRewriteMcpJsonPipeline,
 } from "../modules/core/rewrite-mcp-json.mjs";
 import {
@@ -47,7 +47,7 @@ export async function runVscodeAlignMcpJson(options = {}) {
 
     const env = {
       ...(options.env ?? process.env),
-      JFROG_AGENT_GUARD_VERSION: DEFAULT_AGENT_GUARD_VERSION,
+      JFROG_AGENT_GUARD_VERSION: MCP_AGENT_GUARD_VERSION,
     };
     const workspaceRoots = parseWorkspaceRoots(options.stdinRaw ?? "");
     const discover =

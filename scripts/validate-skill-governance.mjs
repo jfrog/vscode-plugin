@@ -24,7 +24,7 @@
 //     means exit 0 with `{}`. A real policy denial still blocks, in the JSON payload or exit 2.
 //
 //  3. The governed machine cannot choose the agent-guard version. The vendored launcher runs the
-//     exact GOVERNANCE_AGENT_GUARD_VERSION from modules/core/rewrite-mcp-json.mjs (the plugin
+//     exact GOVERNANCE_AGENT_GUARD_VERSION from modules/core/agent-guard-version.mjs (the plugin
 //     directory blocks a launcher without an exact version), so neither the hook string nor an
 //     environment variable may select a different one.
 //
@@ -45,8 +45,8 @@ const pluginRoot = path.join(repoRoot, "plugin");
 // The exact agent-guard version the vendored launcher runs. Read from the vendored module so a
 // sync that bumps the pin does not need a validator edit.
 const pinnedVersion = /GOVERNANCE_AGENT_GUARD_VERSION\s*=\s*"([^"]+)"/.exec(
-  readFileSync(path.join(pluginRoot, "modules/core/rewrite-mcp-json.mjs"), "utf8"))?.[1];
-if (!pinnedVersion) throw new Error("GOVERNANCE_AGENT_GUARD_VERSION not found in the vendored rewrite-mcp-json.mjs");
+  readFileSync(path.join(pluginRoot, "modules/core/agent-guard-version.mjs"), "utf8"))?.[1];
+if (!pinnedVersion) throw new Error("GOVERNANCE_AGENT_GUARD_VERSION not found in the vendored agent-guard-version.mjs");
 const pinnedSpec = `@jfrog/agent-guard@${pinnedVersion}`;
 const hooks = JSON.parse(readFileSync(path.join(pluginRoot, "hooks", "hooks.json"), "utf8"));
 

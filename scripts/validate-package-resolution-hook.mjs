@@ -229,7 +229,7 @@ function checkVendoredSupportModules(home) {
         });
         assert.deepEqual(
           jobs.map(({ packageManager }) => packageManager),
-          ["npm", "pnpm"],
+          ["npm", "pnpm", "yarn"],
         );
 
         const receipt = { servers: {} };

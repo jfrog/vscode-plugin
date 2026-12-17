@@ -11,7 +11,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { DEFAULT_AGENT_GUARD_VERSION } from "../modules/core/rewrite-mcp-json.mjs";
+import { MCP_AGENT_GUARD_VERSION } from "../modules/core/rewrite-mcp-json.mjs";
 import {
   RECOMMENDED_HOOK_TIMEOUT_SEC,
   runVscodeAlignMcpJson,
@@ -196,7 +196,7 @@ test("SessionStart pins Agent Guard and does not forward latest", async () => {
     },
   });
 
-  assert.equal(receivedEnv.JFROG_AGENT_GUARD_VERSION, DEFAULT_AGENT_GUARD_VERSION);
+  assert.equal(receivedEnv.JFROG_AGENT_GUARD_VERSION, MCP_AGENT_GUARD_VERSION);
   assert.deepEqual(result, { exitCode: 0, stdout: "{}" });
 });
 
