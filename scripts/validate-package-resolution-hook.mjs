@@ -4,13 +4,15 @@
 // Licensed under the Apache License, Version 2.0
 // https://www.apache.org/licenses/LICENSE-2.0
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,10 +34,11 @@ const alignAdapter = path.join(
 const hooksFile = path.join(pluginRoot, "hooks", "hooks.json");
 const manifestFile = path.join(pluginRoot, ".claude-plugin", "plugin.json");
 const marketplaceFile = path.join(repoRoot, "marketplace.json");
+// Both start node through the vendored node guard, which fails open when node is missing.
 const expectedCommand =
-  'node "${CLAUDE_PLUGIN_ROOT}/modules/copilot-session-start.mjs" package-resolution';
+  'sh "${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh" --session-start copilot-session-start.mjs package-resolution';
 const expectedAlignCommand =
-  'node "${CLAUDE_PLUGIN_ROOT}/scripts/vscode-align-mcp-json.mjs" session-start';
+  'sh "${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh" ../scripts/vscode-align-mcp-json.mjs session-start';
 
 // Anything a developer or CI step may already have exported that would steer
 // the hook away from the behaviour under test — a kill switch or a redirected
@@ -229,7 +232,7 @@ function checkVendoredSupportModules(home) {
         });
         assert.deepEqual(
           jobs.map(({ packageManager }) => packageManager),
-          ["npm", "pnpm"],
+          ["npm", "pnpm", "yarn"],
         );
 
         const receipt = { servers: {} };
@@ -269,6 +272,64 @@ function checkVendoredSupportModules(home) {
       stdio: "pipe",
     },
   );
+}
+
+const PLUGIN_ROOT_TOKEN = "${CLAUDE_PLUGIN_ROOT}";
+const SH_GUARD = `sh "${PLUGIN_ROOT_TOKEN}/modules/core/node-guard.sh" `;
+const CMD_GUARD = `cmd /d /c "${PLUGIN_ROOT_TOKEN}\\modules\\core\\node-guard.cmd" `;
+
+/** Every hook in hooks.json, in file order. */
+function allHooks() {
+  const config = JSON.parse(readFileSync(hooksFile, "utf8"));
+  return Object.values(config.hooks).flatMap((groups) =>
+    groups.flatMap((group) => group.hooks ?? []),
+  );
+}
+
+/**
+ * Run every hook command as the VS Code Agent Host does (/bin/sh -c), against
+ * a plugin tree holding the vendored guard and scripts that print what
+ * started them. PATH holds sh, plus node when `withNode`.
+ */
+function runHooksThroughGuard(withNode) {
+  const root = mkdtempSync(path.join(tmpdir(), "jfrog-vscode-guard-"));
+  try {
+    mkdirSync(path.join(root, "modules", "core"), { recursive: true });
+    mkdirSync(path.join(root, "scripts"));
+    copyFileSync(
+      path.join(pluginRoot, "modules", "core", "node-guard.sh"),
+      path.join(root, "modules", "core", "node-guard.sh"),
+    );
+    const fake =
+      "process.stdout.write(JSON.stringify(process.argv.slice(1)));\n";
+    for (const script of [
+      "modules/copilot-session-start.mjs",
+      "modules/core/enforce-skill.mjs",
+      "scripts/vscode-align-mcp-json.mjs",
+    ]) {
+      writeFileSync(path.join(root, script), fake);
+    }
+    const bin = path.join(root, "bin");
+    mkdirSync(bin);
+    symlinkSync("/bin/sh", path.join(bin, "sh"));
+    if (withNode) symlinkSync(process.execPath, path.join(bin, "node"));
+    return allHooks().map((hook) => {
+      const result = spawnSync(
+        "/bin/sh",
+        ["-c", hook.command.replaceAll(PLUGIN_ROOT_TOKEN, root)],
+        { input: "{}", encoding: "utf8", env: { PATH: bin } },
+      );
+      if (result.status !== 0) {
+        throw new Error(`exit ${result.status}: ${hook.command}\n${result.stderr}`);
+      }
+      const out = JSON.parse(result.stdout);
+      return withNode
+        ? [path.relative(root, out[0]), ...out.slice(1)].join(" ")
+        : out;
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 function check(label, fn) {
@@ -353,6 +414,56 @@ function main() {
       throw new Error(
         `unexpected MCP alignment hook: ${JSON.stringify(align)}`,
       );
+    }
+  });
+
+  // Copilot denies every tool call when a PreToolUse hook exits non-zero, and a
+  // bare `node` exits non-zero before any JavaScript runs when node is missing.
+  check("every hook starts node through the guard, with a cmd twin", () => {
+    for (const hook of allHooks()) {
+      if (!hook.command.startsWith(SH_GUARD)) {
+        throw new Error(`not through node-guard.sh: ${hook.command}`);
+      }
+      // The Windows twin: the same arguments, the script path with backslashes.
+      const parts = hook.command.slice(SH_GUARD.length).split(" ");
+      const at = parts[0] === "--session-start" ? 1 : 0;
+      parts[at] = parts[at].replaceAll("/", "\\");
+      if (hook.windows !== CMD_GUARD + parts.join(" ")) {
+        throw new Error(`windows is not the cmd twin: ${hook.windows}`);
+      }
+    }
+    const flagged = allHooks().filter((hook) =>
+      hook.command.includes(" --session-start "),
+    );
+    if (flagged.length !== 1 || flagged[0].command !== expectedCommand) {
+      throw new Error("--session-start belongs on the package-resolution hook only");
+    }
+  });
+
+  check("the guarded hooks start the right script with its args", () => {
+    const expected = [
+      "modules/copilot-session-start.mjs package-resolution",
+      "scripts/vscode-align-mcp-json.mjs session-start",
+      "modules/core/enforce-skill.mjs --client vscode",
+      "modules/core/enforce-skill.mjs --client vscode --prefer-offline",
+    ];
+    const runs = runHooksThroughGuard(true);
+    if (JSON.stringify(runs) !== JSON.stringify(expected)) {
+      throw new Error(`unexpected runs: ${JSON.stringify(runs)}`);
+    }
+  });
+
+  check("the guarded hooks fail open with exit 0 when node is missing", () => {
+    const outputs = runHooksThroughGuard(false);
+    for (const [i, out] of outputs.entries()) {
+      const isResolution = allHooks()[i].command === expectedCommand;
+      if (isResolution) {
+        if (!/Node\.js 20 or later was not found/.test(out.additionalContext)) {
+          throw new Error(`no session warning: ${JSON.stringify(out)}`);
+        }
+      } else if (JSON.stringify(out) !== "{}") {
+        throw new Error(`expected {}: ${JSON.stringify(out)}`);
+      }
     }
   });
 

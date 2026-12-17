@@ -4,7 +4,9 @@
 // https://www.apache.org/licenses/LICENSE-2.0
 
 // Tests the skill-governance hook wiring. hooks.json starts the shared node launcher,
-// plugin/modules/core/enforce-skill.mjs, which spawns agent-guard via npx. It is vendored from
+// plugin/modules/core/enforce-skill.mjs, which spawns agent-guard via npx. It starts it through
+// the vendored node guard (modules/core/node-guard.sh, node-guard.cmd on Windows), which answers
+// `{}` with exit 0 when node is missing or older than 20. It is vendored from
 // JFrog agent hooks, so it is never edited here. The launcher is not a policy engine: it only
 // builds the argv, the deadline, and a spawn that Windows can run. VS Code executes the hook
 // string with PowerShell when ComSpec is cmd.exe, so the string itself cannot be a POSIX
@@ -24,7 +26,7 @@
 //     means exit 0 with `{}`. A real policy denial still blocks, in the JSON payload or exit 2.
 //
 //  3. The governed machine cannot choose the agent-guard version. The vendored launcher runs the
-//     exact GOVERNANCE_AGENT_GUARD_VERSION from modules/core/rewrite-mcp-json.mjs (the plugin
+//     exact GOVERNANCE_AGENT_GUARD_VERSION from modules/core/agent-guard-version.mjs (the plugin
 //     directory blocks a launcher without an exact version), so neither the hook string nor an
 //     environment variable may select a different one.
 //
@@ -45,13 +47,13 @@ const pluginRoot = path.join(repoRoot, "plugin");
 // The exact agent-guard version the vendored launcher runs. Read from the vendored module so a
 // sync that bumps the pin does not need a validator edit.
 const pinnedVersion = /GOVERNANCE_AGENT_GUARD_VERSION\s*=\s*"([^"]+)"/.exec(
-  readFileSync(path.join(pluginRoot, "modules/core/rewrite-mcp-json.mjs"), "utf8"))?.[1];
-if (!pinnedVersion) throw new Error("GOVERNANCE_AGENT_GUARD_VERSION not found in the vendored rewrite-mcp-json.mjs");
+  readFileSync(path.join(pluginRoot, "modules/core/agent-guard-version.mjs"), "utf8"))?.[1];
+if (!pinnedVersion) throw new Error("GOVERNANCE_AGENT_GUARD_VERSION not found in the vendored agent-guard-version.mjs");
 const pinnedSpec = `@jfrog/agent-guard@${pinnedVersion}`;
 const hooks = JSON.parse(readFileSync(path.join(pluginRoot, "hooks", "hooks.json"), "utf8"));
 
 const RELEASES_REGISTRY = "https://releases.jfrog.io/artifactory/api/npm/coding-agents-npm/";
-const LAUNCHER_COMMAND = 'node "${CLAUDE_PLUGIN_ROOT}/modules/core/enforce-skill.mjs" --client vscode';
+const LAUNCHER_COMMAND = 'sh "${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh" core/enforce-skill.mjs --client vscode';
 const GOVERNED_EVENTS = ["UserPromptSubmit", "PreToolUse"];
 // An absolute sh: the PATH below is deliberately minimal, so `sh` by name would not resolve.
 const SH = "/bin/sh";
@@ -59,10 +61,11 @@ const SH = "/bin/sh";
 const sandbox = mkdtempSync(path.join(tmpdir(), "vscode-gov-"));
 const binDir = path.join(sandbox, "bin");
 mkdirSync(binDir, { recursive: true });
-// A directory holding ONLY node, so the launcher and the stub's shebang resolve while the real
-// npx stays unreachable in isolate mode.
+// A directory holding ONLY sh and node, so the hook's `sh`, the guard's node lookup and the
+// stub's shebang resolve while the real npx stays unreachable in isolate mode.
 const nodeDir = path.join(sandbox, "node-only");
 mkdirSync(nodeDir, { recursive: true });
+symlinkSync(SH, path.join(nodeDir, "sh"));
 symlinkSync(process.execPath, path.join(nodeDir, "node"));
 
 const failures = [];
@@ -168,7 +171,7 @@ check("the SessionStart hooks are untouched", () => {
   // to, so an index pins this check to whatever happens to sit there.
   const found = hooksFor("SessionStart");
   for (const [needle, timeout] of [
-    ["modules/copilot-session-start.mjs", 15],
+    ["copilot-session-start.mjs package-resolution", 15],
     ["scripts/vscode-align-mcp-json.mjs", 60],
   ]) {
     const h = found.find((e) => e.command.includes(needle));
