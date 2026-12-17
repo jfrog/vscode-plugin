@@ -5,13 +5,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/modules/copilot-session-start.mjs\" package-resolution",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh\" --session-start copilot-session-start.mjs package-resolution",
+            "windows": "cmd /d /c \"${CLAUDE_PLUGIN_ROOT}\\modules\\core\\node-guard.cmd\" --session-start copilot-session-start.mjs package-resolution",
             "timeout": 15,
             "statusMessage": "Routing package installs through JFrog Artifactory…"
           },
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/vscode-align-mcp-json.mjs\" session-start",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh\" ../scripts/vscode-align-mcp-json.mjs session-start",
+            "windows": "cmd /d /c \"${CLAUDE_PLUGIN_ROOT}\\modules\\core\\node-guard.cmd\" ..\\scripts\\vscode-align-mcp-json.mjs session-start",
             "timeout": 60,
             "statusMessage": "Securing plugin MCP servers with JFrog Agent Guard…"
           }
@@ -23,7 +25,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/modules/core/enforce-skill.mjs\" --client vscode",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh\" core/enforce-skill.mjs --client vscode",
+            "windows": "cmd /d /c \"${CLAUDE_PLUGIN_ROOT}\\modules\\core\\node-guard.cmd\" core\\enforce-skill.mjs --client vscode",
             "timeout": 30,
             "statusMessage": "Checking this skill against your JFrog governance policy…"
           }
@@ -35,7 +38,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/modules/core/enforce-skill.mjs\" --client vscode --prefer-offline",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh\" core/enforce-skill.mjs --client vscode --prefer-offline",
+            "windows": "cmd /d /c \"${CLAUDE_PLUGIN_ROOT}\\modules\\core\\node-guard.cmd\" core\\enforce-skill.mjs --client vscode --prefer-offline",
             "timeout": 30,
             "statusMessage": "Checking this skill against your JFrog governance policy…"
           }

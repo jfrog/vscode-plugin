@@ -218,7 +218,9 @@ test("recommended hook timeout leaves rewrite, gate, and grace headroom", () => 
   assert.deepEqual(align, {
     type: "command",
     command:
-      'node "${CLAUDE_PLUGIN_ROOT}/scripts/vscode-align-mcp-json.mjs" session-start',
+      'sh "${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh" ../scripts/vscode-align-mcp-json.mjs session-start',
+    windows:
+      'cmd /d /c "${CLAUDE_PLUGIN_ROOT}\\modules\\core\\node-guard.cmd" ..\\scripts\\vscode-align-mcp-json.mjs session-start',
     timeout: RECOMMENDED_HOOK_TIMEOUT_SEC,
     statusMessage: "Securing plugin MCP servers with JFrog Agent Guard…",
   });
