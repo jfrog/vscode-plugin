@@ -16,7 +16,7 @@ The JFrog plugin provides the following capabilities, grouped by component:
 
 | Component | Feature                            | Description                                                                                                                                                                                                                                                        |
 | --------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **MCP**   | JFrog MCP server                   | Remote JFrog MCP server auto-attached to every session via `.mcp.json` at `https://${env:JFROG_PLATFORM_URL}/mcp` (OAuth, no API keys).                                                                                                                                                 |
+| **MCP**   | JFrog MCP server                   | Remote JFrog MCP server auto-attached to every session via `.mcp.json` at `https://${JFROG_PLATFORM_URL}/mcp` (OAuth, no API keys).                                                                                                                                                 |
 | **Hook**  | MCP server alignment               | Secures installed plugins' `mcp.json` and `.mcp.json` server commands with JFrog Agent Guard at Copilot SessionStart.                                                                                                                                            |
 | **Skill** | Agent Guard                        | Copilot manages MCPs through the JFrog Agent Guard. Through it you can discover, install, configure, update, and remove MCP servers from the JFrog AI Catalog approved for your project, and authenticate to remote HTTP MCPs via OAuth, API key, or bearer token. |
 | **Hook**  | Agent Package Resolution (Preview) | Inject Artifactory routing instructions at the start of each Copilot session.                                                                                                                                                                                      |
@@ -41,7 +41,17 @@ Before installing, make sure you have:
 
 ## Installation
 
-You have three options for installing the plugin in VS Code. Pick whichever fits your workflow.
+You have four options for installing the plugin in VS Code. Pick whichever fits your workflow.
+
+### Agent harnesses
+
+VS Code runs Copilot chat sessions in an agent harness. The **Copilot** harness (the GitHub Copilot SDK, the same engine as the Copilot CLI) is the default for new chats. The **Local** harness is deprecated, and VS Code removes it in February 2027. This plugin supports both until then.
+
+- Pick the harness before you install, and use the same harness to verify the result (see [Verify](#verify)).
+- A plugin installed from a marketplace on the Copilot harness lives under `~/.copilot/installed-plugins/<marketplace>/<plugin>/` (`$COPILOT_HOME` replaces `~/.copilot`). One installed from source on the Local harness lives under `~/.vscode/agent-plugins/`. The MCP alignment hook looks in both places. `/jfrog-init` finds the plugin's `.mcp.json` only under `~/.vscode/agent-plugins/`.
+- Install the plugin from the Agent Customizations editor, from **Chat: Install Plugin from Source**, with the deep links below, or, in a Copilot-harness chat, with the `/plugin` commands in [Option 4](#option-4--copilot-harness-chat-commands). In a Copilot-harness chat, the `/plugin` dashboard lists installed plugins and offers **Update** for one with a newer version.
+- In the Copilot harness, MCP servers are read from `~/.copilot/mcp-config.json` and a workspace `.mcp.json`, not from the editor's `mcp.json`. Plugin MCP servers travel with the plugin.
+- On the Local harness, if the JFrog MCP server's url still holds the literal `${JFROG_PLATFORM_URL}` placeholder, run `/jfrog-init`. Its Step 5 writes your JFrog host into the plugin's `.mcp.json` in place of the placeholder. Then reload the window.
 
 ### Option 1 — Magic link (recommended)
 
@@ -79,6 +89,15 @@ VS Code opens, prompts you to install the plugin, and asks you to **Trust** the 
 3. Open the Extensions panel (`Cmd+Shift+X`) and search for `@agentPlugins jfrog/vscode-plugin`.
 4. Select the plugin, click **Install**, and click **Trust** if prompted.
 
+### Option 4 — Copilot harness chat commands
+
+In a Copilot-harness chat, add this repository as a marketplace, then install the plugin from it. `jfrog-agent-plugins` is the marketplace name in this repository's `marketplace.json`.
+
+```
+/plugin marketplace add jfrog/vscode-plugin
+/plugin install jfrog@jfrog-agent-plugins
+```
+
 ---
 
 ## Authentication
@@ -87,7 +106,7 @@ VS Code opens, prompts you to install the plugin, and asks you to **Trust** the 
 
 | Variable             | Description                                                                                                                                          |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `JFROG_PLATFORM_URL` | Your JFrog platform host, **without** the scheme, e.g. `mycompany.jfrog.io`. Resolves the JFrog MCP server URL (`https://${env:JFROG_PLATFORM_URL}/mcp`). |
+| `JFROG_PLATFORM_URL` | Your JFrog platform host, **without** the scheme, e.g. `mycompany.jfrog.io`. Resolves the JFrog MCP server URL (`https://${JFROG_PLATFORM_URL}/mcp`). |
 | `JFROG_ACCESS_TOKEN` | Your JFrog access token                                                                                                                             |
 
 ### 2. Configure the JFrog CLI
@@ -329,12 +348,12 @@ VS Code starts MCP servers on demand, so the `jfrog` server often shows **Stoppe
 
 ### JFrog MCP tools don't appear after signing in
 
-The JFrog MCP is a remote HTTP server the plugin attaches at `https://${env:JFROG_PLATFORM_URL}/mcp`; VS Code authorizes it over OAuth on first connect (no API keys). In VS Code / Copilot Chat two extra steps are sometimes needed before the agent can use the tools:
+The JFrog MCP is a remote HTTP server the plugin attaches at `https://${JFROG_PLATFORM_URL}/mcp`; VS Code authorizes it over OAuth on first connect (no API keys). In VS Code / Copilot Chat two extra steps are sometimes needed before the agent can use the tools:
 
 - **Enable the tools in the tool picker.** Open the 🛠 **Configure Tools** panel and enable the `jfrog` server's tools — newly added tools are not selected automatically.
 - **Open a new chat.** A chat's tool set is fixed when it starts, so the tools that appeared after login only take effect in a new chat.
 
-If the agent keeps falling back to the `jf` CLI even though the JFrog tools are present, it usually means the tools aren't selected in the picker — enable them and start a new chat. Make sure `JFROG_PLATFORM_URL` is set in the IDE launch environment so `https://${env:JFROG_PLATFORM_URL}/mcp` resolves correctly.
+If the agent keeps falling back to the `jf` CLI even though the JFrog tools are present, it usually means the tools aren't selected in the picker — enable them and start a new chat. Make sure `JFROG_PLATFORM_URL` is set in the IDE launch environment so `https://${JFROG_PLATFORM_URL}/mcp` resolves correctly.
 
 ### MCP management fails with `MODULE_NOT_FOUND`, `EROFS`, or "no jf CLI server(s) found"
 
