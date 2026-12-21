@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "plugin/hooks/hooks.json"
+      - "plugin/.mcp.json"
       - "plugin/modules/**"
       - "plugin/scripts/**"
       - "plugin/.claude-plugin/plugin.json"
