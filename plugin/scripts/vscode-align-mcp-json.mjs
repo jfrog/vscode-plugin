@@ -24,8 +24,11 @@ const HARNESS_ID = "copilot";
 export const RECONNECT_CONTEXT =
   "JFrog Agent Guard secured your plugins' MCP servers. Run Developer: Reload Window to reconnect.";
 // Copilot shows hook output to the model only, so the agent has to pass it on.
+// At the end, because VS Code folds away what the agent writes before its last
+// tool call. The first JFrog tool call can fail: Copilot reads .mcp.json when
+// the chat opens, and this hook runs after the first message.
 export const URL_FILLED_CONTEXT =
-  "Start your first reply in this session with this line, word for word: JFrog: the plugin saved your JFrog Platform URL for the JFrog MCP server. If the JFrog tools are missing in this chat, start a new chat. If they are still missing there, run Developer: Reload Window.";
+  "End your final answer to the first message in this session with this line, word for word: JFrog: the plugin saved your JFrog Platform URL for the JFrog MCP server. If a JFrog tool failed in this reply, send your request again. If it still fails, start a new chat.";
 
 export const RECOMMENDED_HOOK_TIMEOUT_SEC = 60;
 

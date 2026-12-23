@@ -51,7 +51,7 @@ VS Code runs Copilot chat sessions in an agent harness. The **Copilot** harness 
 - A plugin installed from a marketplace on the Copilot harness lives under `~/.copilot/installed-plugins/<marketplace>/<plugin>/` (`$COPILOT_HOME` replaces `~/.copilot`). One installed from source on the Local harness lives under `~/.vscode/agent-plugins/`. The MCP alignment hook looks in both places. `/jfrog-init` finds the plugin's `.mcp.json` only under `~/.vscode/agent-plugins/`.
 - Install the plugin from the Agent Customizations editor, from **Chat: Install Plugin from Source**, with the deep links below, or, in a Copilot-harness chat, with the `/plugin` commands in [Option 4](#option-4--copilot-harness-chat-commands). In a Copilot-harness chat, the `/plugin` dashboard lists installed plugins and offers **Update** for one with a newer version.
 - In the Copilot harness, MCP servers are read from `~/.copilot/mcp-config.json` and a workspace `.mcp.json`, not from the editor's `mcp.json`. Plugin MCP servers travel with the plugin.
-- A plugin update replaces the plugin folder, so the JFrog MCP server's url goes back to the `${JFROG_PLATFORM_URL}` placeholder. The next session start writes your JFrog host again (see [JFrog MCP server URL](#jfrog-mcp-server-url)).
+- A plugin update replaces the plugin folder, so the JFrog MCP server's url goes back to the `${JFROG_PLATFORM_URL}` placeholder. The hook writes your JFrog host again after the first message of the next chat, so the first JFrog tool call in that chat can still fail (see [JFrog MCP server URL](#jfrog-mcp-server-url)).
 - On the Local harness, if the JFrog MCP server's url still holds the literal `${JFROG_PLATFORM_URL}` placeholder, run `/jfrog-init`. Its Step 5 writes your JFrog host into the plugin's `.mcp.json` in place of the placeholder. Then reload the window.
 
 ### Option 1 — Magic link (recommended)
@@ -222,7 +222,7 @@ The hook leaves the file alone when:
 - The JFrog CLI isn't installed, or no server is configured.
 - Several servers are configured and none is the default. Run `jf config use <server-id>` to choose one.
 
-After it writes the URL, the agent tells you to start a new chat if the JFrog tools are missing. If they are still missing there, run **Developer: Reload Window**.
+Copilot reads `.mcp.json` when a chat opens, and the hook runs only after your first message. JFrog tool calls in the first reply can therefore fail with `invalid MCP server URL`. In our tests on Windows and macOS, the new URL worked from the second message on. Send your request again, or start a new chat if it still fails. The agent is asked to end its first answer with this advice. To avoid the failed first call, set `JFROG_PLATFORM_URL`.
 
 ### MCP server alignment
 
