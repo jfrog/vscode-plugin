@@ -105,7 +105,7 @@ plugin (there is no plugin-owned file for OpenCode to write to).
 | Harness      | Plugin-owned config file |
 |--------------|--------------------------|
 | Cursor       | `~/.cursor/plugins/cache/cursor-public/jfrog/<sha>/mcp.json` (glob → newest) |
-| VS Code      | `~/.vscode/agent-plugins/github.com/jfrog/vscode-plugin/plugin/.mcp.json` |
+| VS Code      | Two harnesses, two homes; both are looked up and the most recently modified file wins. **Copilot harness** (the default since VS Code 1.143): `$COPILOT_HOME/installed-plugins/<marketplace>/<plugin>/.mcp.json` or `.../installed-plugins/_direct/<source-id>/.mcp.json` (`$COPILOT_HOME` defaults to `~/.copilot`; the directory names are not fixed, so the file is recognised by holding a `jfrog` server). **Local harness** (removed in Feb 2027): `~/.vscode/agent-plugins/github.com/jfrog/vscode-plugin/plugin/.mcp.json` |
 | Claude Code  | `~/.claude/plugins/cache/<marketplace>/jfrog/<version>/.mcp.json` (glob) |
 | Codex        | `$CODEX_HOME/plugins/cache/codex-plugin/jfrog/<version>/.mcp.json` (glob → newest; `$CODEX_HOME` defaults to `~/.codex`) |
 | OpenCode     | *(no plugin-owned file — see above)* |
@@ -118,7 +118,7 @@ plugin (there is no plugin-owned file for OpenCode to write to).
 personal config). The global file (item 3 below) is **always** loaded by
 OpenCode; `$OPENCODE_CONFIG` / `$OPENCODE_CONFIG_DIR` each add a second
 file merged on top of it — they do **not** replace it (see
-[harness-opencode.md](../../jfrog-mcp-management/references/harness-opencode.md)).
+harness-opencode.md in the jfrog-mcp-management skill).
 `$OPENCODE_CONFIG` is honored as the write target (the file must already
 exist on disk — start OpenCode once to initialize it):
 
