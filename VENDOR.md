@@ -21,6 +21,21 @@ The README deliberately omits release numbers. The `version` in
 mirrored by [`marketplace.json`](marketplace.json), and GitHub tags/releases
 are the authoritative plugin-version sources.
 
+### Plugin code that depends on vendored skills
+
+[`plugin/scripts/vscode-fill-mcp-url.mjs`](plugin/scripts/vscode-fill-mcp-url.mjs)
+uses two parts of the vendored `jfrog-init` skill. A skills sync that renames
+or moves either one turns off the JFrog MCP URL fill at session start (the hook
+itself keeps running):
+
+- the `hasMcpPlaceholder` and `jfrogMcpUrl` exports of
+  `plugin/skills/jfrog-init/scripts/lib/jf.mjs`, which it imports dynamically;
+- the script `plugin/skills/jfrog-init/scripts/jfrog-substitute-mcp-placeholders.mjs`,
+  which it runs.
+
+`plugin/scripts/vscode-fill-mcp-url.test.mjs` fails on a sync PR that breaks
+either one.
+
 ## Modules — vendored from `JFROG/jfrog-agent-hooks`
 
 The session-start and package-resolution modules under
