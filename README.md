@@ -51,6 +51,7 @@ VS Code runs Copilot chat sessions in an agent harness. The **Copilot** harness 
 - A plugin installed from a marketplace on the Copilot harness lives under `~/.copilot/installed-plugins/<marketplace>/<plugin>/` (`$COPILOT_HOME` replaces `~/.copilot`). One installed from source on the Local harness lives under `~/.vscode/agent-plugins/`. The MCP alignment hook looks in both places. `/jfrog-init` finds the plugin's `.mcp.json` only under `~/.vscode/agent-plugins/`.
 - Install the plugin from the Agent Customizations editor, from **Chat: Install Plugin from Source**, with the deep links below, or, in a Copilot-harness chat, with the `/plugin` commands in [Option 4](#option-4--copilot-harness-chat-commands). In a Copilot-harness chat, the `/plugin` dashboard lists installed plugins and offers **Update** for one with a newer version.
 - In the Copilot harness, MCP servers are read from `~/.copilot/mcp-config.json` and a workspace `.mcp.json`, not from the editor's `mcp.json`. Plugin MCP servers travel with the plugin.
+- A plugin update replaces the plugin folder, so the JFrog MCP server's url goes back to the `${JFROG_PLATFORM_URL}` placeholder. The next session start writes your JFrog host again (see [JFrog MCP server URL](#jfrog-mcp-server-url)).
 - On the Local harness, if the JFrog MCP server's url still holds the literal `${JFROG_PLATFORM_URL}` placeholder, run `/jfrog-init`. Its Step 5 writes your JFrog host into the plugin's `.mcp.json` in place of the placeholder. Then reload the window.
 
 ### Option 1 — Magic link (recommended)
@@ -210,6 +211,18 @@ repository lookup without delaying indefinitely.
 See the [user guide](docs/package-resolution-user-guide.md) for setup and the
 [administrator guide](docs/package-resolution-admin-guide.md) for rollout and
 governance configuration.
+
+### JFrog MCP server URL
+
+At Copilot `SessionStart`, before the MCP server alignment below, the plugin checks its own `.mcp.json`. If the `jfrog` server's url still holds the `${JFROG_PLATFORM_URL}` placeholder, the hook writes the URL of the JFrog CLI's default server, or of the only configured server. It doesn't need an AI Governance project.
+
+The hook leaves the file alone when:
+
+- `JFROG_PLATFORM_URL` is set, because Copilot expands it.
+- The JFrog CLI isn't installed, or no server is configured.
+- Several servers are configured and none is the default. Run `jf config use <server-id>` to choose one.
+
+After it writes the URL, the agent tells you to start a new chat if the JFrog tools are missing. If they are still missing there, run **Developer: Reload Window**.
 
 ### MCP server alignment
 
