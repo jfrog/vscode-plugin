@@ -34,16 +34,21 @@ const SESSION_START = JSON.stringify({
 });
 
 /** An installed copy of the plugin in a temporary home, with a fake jf on PATH. */
-function install(t, { servers = [ACME], jf = true, copilotHome } = {}) {
+function install(
+  t,
+  { servers = [ACME], jf = true, copilotHome, rootUnderHome } = {},
+) {
   const home = realpathSync(mkdtempSync(path.join(tmpdir(), "vscode-fill-")));
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const root = path.join(
-    home,
-    copilotHome ?? ".copilot",
-    "installed-plugins",
-    "jfrog-agent-plugins",
-    "jfrog",
-  );
+  const root = rootUnderHome
+    ? path.join(home, ...rootUnderHome)
+    : path.join(
+        home,
+        copilotHome ?? ".copilot",
+        "installed-plugins",
+        "jfrog-agent-plugins",
+        "jfrog",
+      );
   for (const dir of ["scripts", "modules", "skills/jfrog-init/scripts"]) {
     cpSync(path.join(SOURCE_ROOT, dir), path.join(root, dir), {
       recursive: true,
@@ -254,14 +259,14 @@ test("another harness's session start changes nothing", (t) => {
   assertUntouched(plugin, startSession(plugin, { stdin }));
 });
 
-test("a jf that hangs is stopped at the time limit", (t) => {
+test("a jf that hangs is stopped at the time limit", async (t) => {
   const plugin = install(t);
   writeFileSync(
     path.join(plugin.home, "bin", "fake-jf.mjs"),
     "setTimeout(() => {}, 5_000);",
   );
   const startedAt = Date.now();
-  const filled = fillMcpUrl({
+  const filled = await fillMcpUrl({
     pluginRoot: plugin.root,
     env: plugin.env,
     timeoutMs: 500,
@@ -270,4 +275,46 @@ test("a jf that hangs is stopped at the time limit", (t) => {
   assert.equal(filled, false);
   assert.ok(Date.now() - startedAt < 4_000);
   assert.equal(readFileSync(plugin.mcpJson, "utf8"), SHIPPED);
+});
+
+test("a Local-harness git checkout is never written to, so its next update can fast-forward", (t) => {
+  const checkout = [
+    ".vscode",
+    "agent-plugins",
+    "github.com",
+    "jfrog",
+    "vscode-plugin",
+  ];
+  const plugin = install(t, { rootUnderHome: [...checkout, "plugin"] });
+  const repo = path.join(plugin.home, ...checkout);
+  const init = spawnSync("git", ["init", "-q", repo], { encoding: "utf8" });
+  assert.equal(init.status, 0, init.stderr);
+
+  assertUntouched(plugin, startSession(plugin));
+  assert.equal(existsSync(plugin.jfLog), false);
+});
+
+test("a dotfiles repository at the home folder does not block the fill", (t) => {
+  const plugin = install(t);
+  mkdirSync(path.join(plugin.home, ".git"));
+  startSession(plugin);
+  assert.equal(urlIn(plugin.mcpJson), "https://acme.example/mcp");
+});
+
+test("a vendored jf.mjs without the expected exports skips the fill and keeps the hook running", (t) => {
+  const plugin = install(t);
+  writeFileSync(
+    path.join(plugin.root, "skills", "jfrog-init", "scripts", "lib", "jf.mjs"),
+    "export const renamed = true;\n",
+  );
+  const result = spawnSync(
+    process.execPath,
+    [
+      path.join(plugin.root, "scripts", "vscode-align-mcp-json.mjs"),
+      "session-start",
+    ],
+    { input: SESSION_START, encoding: "utf8", env: plugin.env },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assertUntouched(plugin, JSON.parse(result.stdout));
 });

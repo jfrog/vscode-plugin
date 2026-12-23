@@ -76,7 +76,7 @@ export async function runVscodeAlignMcpJson(options = {}) {
     // and records the files' modification times: a later write would make it run
     // Agent Guard again at the next session start.
     const hookEnv = options.env ?? process.env;
-    urlFilled = (options.fillUrl ?? fillMcpUrl)({ env: hookEnv });
+    urlFilled = await (options.fillUrl ?? fillMcpUrl)({ env: hookEnv });
 
     const env = {
       ...hookEnv,

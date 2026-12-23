@@ -11,13 +11,19 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { MCP_AGENT_GUARD_VERSION } from "../modules/core/rewrite-mcp-json.mjs";
+import { REQUEST_TIMEOUT_MS } from "../modules/core/agent-guard-check.mjs";
+import {
+  DEFAULT_KILL_GRACE_MS,
+  DEFAULT_REWRITE_TIMEOUT_MS,
+  MCP_AGENT_GUARD_VERSION,
+} from "../modules/core/rewrite-mcp-json.mjs";
 import {
   RECOMMENDED_HOOK_TIMEOUT_SEC,
   RECONNECT_CONTEXT,
   URL_FILLED_CONTEXT,
   runVscodeAlignMcpJson,
 } from "./vscode-align-mcp-json.mjs";
+import { FILL_TIMEOUT_MS } from "./vscode-fill-mcp-url.mjs";
 
 const COPILOT_INPUT = JSON.stringify({
   hook_event_name: "SessionStart",
@@ -282,9 +288,16 @@ test("a pipeline that throws does not lose the notice about the filled URL", asy
   );
 });
 
-test("recommended hook timeout leaves rewrite, gate, and grace headroom", () => {
+test("recommended hook timeout leaves fill, rewrite, gate, and grace headroom", () => {
   assert.equal(RECOMMENDED_HOOK_TIMEOUT_SEC, 60);
-  assert.ok(RECOMMENDED_HOOK_TIMEOUT_SEC * 1000 > 35_000 + 5_000 + 2_000);
+  // The URL fill runs synchronously before the pipeline, so it counts too.
+  assert.ok(
+    RECOMMENDED_HOOK_TIMEOUT_SEC * 1000 >
+      FILL_TIMEOUT_MS +
+        DEFAULT_REWRITE_TIMEOUT_MS +
+        REQUEST_TIMEOUT_MS +
+        DEFAULT_KILL_GRACE_MS,
+  );
 
   const pluginRoot = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
