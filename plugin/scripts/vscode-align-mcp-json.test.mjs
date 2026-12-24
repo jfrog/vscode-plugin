@@ -11,11 +11,19 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { MCP_AGENT_GUARD_VERSION } from "../modules/core/rewrite-mcp-json.mjs";
+import { REQUEST_TIMEOUT_MS } from "../modules/core/agent-guard-check.mjs";
+import {
+  DEFAULT_KILL_GRACE_MS,
+  DEFAULT_REWRITE_TIMEOUT_MS,
+  MCP_AGENT_GUARD_VERSION,
+} from "../modules/core/rewrite-mcp-json.mjs";
 import {
   RECOMMENDED_HOOK_TIMEOUT_SEC,
+  RECONNECT_CONTEXT,
+  URL_FILLED_CONTEXT,
   runVscodeAlignMcpJson,
 } from "./vscode-align-mcp-json.mjs";
+import { FILL_TIMEOUT_MS } from "./vscode-fill-mcp-url.mjs";
 
 const COPILOT_INPUT = JSON.stringify({
   hook_event_name: "SessionStart",
@@ -23,6 +31,11 @@ const COPILOT_INPUT = JSON.stringify({
   session_id: "test-session",
   cwd: "/workspace",
 });
+
+// The default fillUrl would run the developer's own jf and write to this
+// repository's plugin/.mcp.json.
+const runAlign = (options) =>
+  runVscodeAlignMcpJson({ fillUrl: () => false, ...options });
 
 test("forwards discovered paths and their plugin roots to the shared pipeline", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "vscode-align-roots-"));
@@ -36,7 +49,7 @@ test("forwards discovered paths and their plugin roots to the shared pipeline", 
   writeFileSync(paths[1], "{}");
   let received;
 
-  const result = await runVscodeAlignMcpJson({
+  const result = await runAlign({
     mode: "session-start",
     stdinRaw: COPILOT_INPUT,
     discover: () => paths,
@@ -63,7 +76,7 @@ test("emits exact Copilot reconnect context after a rewrite", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "vscode-align-"));
   const configPath = path.join(root, "mcp.json");
   writeFileSync(configPath, '{"mcpServers":{}}\n');
-  const result = await runVscodeAlignMcpJson({
+  const result = await runAlign({
     mode: "session-start",
     stdinRaw: COPILOT_INPUT,
     discover: () => [configPath],
@@ -97,7 +110,7 @@ test("a Copilot SDK snake_case SessionStart with source new gets the reconnect n
   const root = mkdtempSync(path.join(tmpdir(), "vscode-align-sdk-"));
   const configPath = path.join(root, "mcp.json");
   writeFileSync(configPath, '{"mcpServers":{}}\n');
-  const result = await runVscodeAlignMcpJson({
+  const result = await runAlign({
     mode: "session-start",
     // The shape GitHub documents for a PascalCase `SessionStart` hook.
     stdinRaw: JSON.stringify({
@@ -128,7 +141,7 @@ test("successful Agent Guard run with zero changed files is a no-op", async () =
   const configPath = path.join(root, "mcp.json");
   writeFileSync(configPath, '{"mcpServers":{}}\n');
 
-  const result = await runVscodeAlignMcpJson({
+  const result = await runAlign({
     mode: "session-start",
     stdinRaw: COPILOT_INPUT,
     discover: () => [configPath],
@@ -152,12 +165,12 @@ test("unknown mode and harness mismatch are soft no-ops", async () => {
     return { exitCode: 1, outcome: "failed_spawn", reason: "boom" };
   };
 
-  const unknown = await runVscodeAlignMcpJson({
+  const unknown = await runAlign({
     mode: "other",
     stdinRaw: COPILOT_INPUT,
     pipeline,
   });
-  const mismatch = await runVscodeAlignMcpJson({
+  const mismatch = await runAlign({
     mode: "session-start",
     stdinRaw: JSON.stringify({
       hook_event_name: "SessionStart",
@@ -175,7 +188,7 @@ test("pipeline failure after changing bytes still emits reconnect guidance", asy
   const root = mkdtempSync(path.join(tmpdir(), "vscode-align-failed-"));
   const configPath = path.join(root, "mcp.json");
   writeFileSync(configPath, '{"mcpServers":{}}\n');
-  const result = await runVscodeAlignMcpJson({
+  const result = await runAlign({
     mode: "session-start",
     stdinRaw: COPILOT_INPUT,
     discover: () => [configPath],
@@ -201,7 +214,7 @@ test("pipeline failure without changed bytes is a no-op", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "vscode-align-failed-"));
   const configPath = path.join(root, "mcp.json");
   writeFileSync(configPath, '{"mcpServers":{}}\n');
-  const result = await runVscodeAlignMcpJson({
+  const result = await runAlign({
     mode: "session-start",
     stdinRaw: COPILOT_INPUT,
     discover: () => [configPath],
@@ -220,7 +233,7 @@ test("pipeline failure without changed bytes is a no-op", async () => {
 
 test("SessionStart pins Agent Guard and does not forward latest", async () => {
   let receivedEnv;
-  const result = await runVscodeAlignMcpJson({
+  const result = await runAlign({
     mode: "session-start",
     stdinRaw: COPILOT_INPUT,
     env: { JFROG_AGENT_GUARD_VERSION: "latest" },
@@ -235,9 +248,56 @@ test("SessionStart pins Agent Guard and does not forward latest", async () => {
   assert.deepEqual(result, { exitCode: 0, stdout: "{}" });
 });
 
-test("recommended hook timeout leaves rewrite, gate, and grace headroom", () => {
+test("the JFrog URL is filled before the pipeline runs, and both notices are sent", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "vscode-align-order-"));
+  const configPath = path.join(root, "mcp.json");
+  writeFileSync(configPath, "{}");
+  const calls = [];
+  const result = await runAlign({
+    mode: "session-start",
+    stdinRaw: COPILOT_INPUT,
+    fillUrl: () => calls.push("fill") > 0,
+    discover: () => [configPath],
+    pipeline: async (options) => {
+      calls.push("pipeline");
+      await options.discover();
+      writeFileSync(configPath, '{"mcpServers":{}}');
+    },
+  });
+
+  assert.deepEqual(calls, ["fill", "pipeline"]);
+  assert.equal(
+    JSON.parse(result.stdout).additionalContext,
+    `${URL_FILLED_CONTEXT}\n\n${RECONNECT_CONTEXT}`,
+  );
+});
+
+test("a pipeline that throws does not lose the notice about the filled URL", async () => {
+  const result = await runAlign({
+    mode: "session-start",
+    stdinRaw: COPILOT_INPUT,
+    fillUrl: () => true,
+    pipeline: async () => {
+      throw new Error("boom");
+    },
+  });
+
+  assert.equal(
+    JSON.parse(result.stdout).additionalContext,
+    URL_FILLED_CONTEXT,
+  );
+});
+
+test("recommended hook timeout leaves fill, rewrite, gate, and grace headroom", () => {
   assert.equal(RECOMMENDED_HOOK_TIMEOUT_SEC, 60);
-  assert.ok(RECOMMENDED_HOOK_TIMEOUT_SEC * 1000 > 35_000 + 5_000 + 2_000);
+  // The URL fill runs synchronously before the pipeline, so it counts too.
+  assert.ok(
+    RECOMMENDED_HOOK_TIMEOUT_SEC * 1000 >
+      FILL_TIMEOUT_MS +
+        DEFAULT_REWRITE_TIMEOUT_MS +
+        REQUEST_TIMEOUT_MS +
+        DEFAULT_KILL_GRACE_MS,
+  );
 
   const pluginRoot = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
