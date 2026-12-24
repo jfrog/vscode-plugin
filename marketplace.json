@@ -2,8 +2,8 @@
   "schemaVersion": "1.0",
   "name": "jfrog-agent-plugins",
   "owner": {
-    "name": "JFrog",
-    "email": "support@jfrog.com"
+    "name": "JFrog Ltd.",
+    "email": "devrel@jfrog.com"
   },
   "metadata": {
     "description": "Official JFrog plugins for VS Code and GitHub Copilot"
@@ -14,7 +14,7 @@
       "description": "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory",
       "version": "1.2.15",
       "author": {
-        "name": "JFrog",
+        "name": "JFrog Ltd.",
         "email": "devrel@jfrog.com",
         "url": "https://jfrog.com"
       },
