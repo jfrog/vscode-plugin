@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/jfrog/vscode-plugin/main/assets/logo.svg" alt="JFrog" width="96">
+
 # JFrog Plugin for VS Code
 
 The official JFrog plugin for [Visual Studio Code](https://code.visualstudio.com/) and **GitHub Copilot Chat**. The plugin connects your Copilot agent to the JFrog Platform with policy-governed MCP access, auto-installed governance instructions, and Agent Guard.
