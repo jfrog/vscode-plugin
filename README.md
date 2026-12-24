@@ -18,7 +18,7 @@ The JFrog plugin provides the following capabilities, grouped by component:
 
 | Component | Feature                            | Description                                                                                                                                                                                                                                                        |
 | --------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **MCP**   | JFrog MCP server                   | Remote JFrog MCP server auto-attached to every session via `.mcp.json` at `https://${JFROG_PLATFORM_URL}/mcp` (OAuth, no API keys).                                                                                                                                                 |
+| **MCP**   | JFrog MCP server                   | Remote JFrog MCP server auto-attached to every session via `.mcp.json` at `https://${JFROG_PLATFORM_URL}/mcp` (OAuth, no API keys). When the plugin calls the JFrog MCP server, it adds an `X-Agent-Plugin` header with the name of your coding agent. |
 | **Hook**  | MCP server alignment               | Secures installed plugins' `mcp.json` and `.mcp.json` server commands with JFrog Agent Guard at Copilot SessionStart.                                                                                                                                            |
 | **Skill** | Agent Guard                        | Copilot manages MCPs through the JFrog Agent Guard. Through it you can discover, install, configure, update, and remove MCP servers from the JFrog AI Catalog approved for your project, and authenticate to remote HTTP MCPs via OAuth, API key, or bearer token. |
 | **Hook**  | Agent Package Resolution (Preview) | Inject Artifactory routing instructions at the start of each Copilot session.                                                                                                                                                                                      |
@@ -186,6 +186,10 @@ send them.
 **Turn it off.** Set any one of `JF_AGENT_TELEMETRY_DISABLE=1`, `DO_NOT_TRACK=1`, or
 `"telemetry": { "enabled": false }` in `~/.jfrog/agents-conf.json`. With telemetry off, no
 install or usage event is sent and no background process starts.
+
+**The MCP request header isn't telemetry.** When the plugin calls the JFrog MCP server, it adds
+`X-Agent-Plugin: vscode` to name this coding agent. The header carries no prompts, code, file
+paths, usernames or tokens, and the switches above don't remove it.
 
 Full details: [Plugin telemetry](docs/plugin-telemetry.md).
 

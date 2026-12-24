@@ -15,10 +15,13 @@ function jfrogServer() {
 
 // VS Code's Copilot harness reads plugin MCP configs in the Claude Code format, which
 // writes an environment variable as ${VAR}. ${env:VAR} is the editor's own mcp.json form.
-test("the jfrog MCP server url uses the plain ${JFROG_PLATFORM_URL} placeholder", () => {
+// The fixed X-Agent-Plugin header marks the plugin's calls for the JFrog MCP server. Never
+// change its value: the server would count it as "other".
+test("the jfrog MCP server uses the plain ${JFROG_PLATFORM_URL} placeholder and sends X-Agent-Plugin: vscode", () => {
   assert.deepEqual(jfrogServer(), {
     type: "http",
     url: "https://${JFROG_PLATFORM_URL}/mcp",
+    headers: { "X-Agent-Plugin": "vscode" },
   });
 });
 

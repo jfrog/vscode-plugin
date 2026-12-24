@@ -2,7 +2,10 @@
   "mcpServers": {
     "jfrog": {
       "type": "http",
-      "url": "https://${JFROG_PLATFORM_URL}/mcp"
+      "url": "https://${JFROG_PLATFORM_URL}/mcp",
+      "headers": {
+        "X-Agent-Plugin": "vscode"
+      }
     }
   }
 }
