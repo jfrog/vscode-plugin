@@ -12,7 +12,7 @@
     {
       "name": "jfrog",
       "description": "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory",
-      "version": "1.2.16",
+      "version": "1.2.17",
       "author": {
         "name": "JFrog Ltd.",
         "email": "devrel@jfrog.com",
