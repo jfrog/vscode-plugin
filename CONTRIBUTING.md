@@ -29,6 +29,15 @@ Things to know before changing it:
 - A release is gated on the two manifests agreeing **and** on `scripts/validate-skill-governance.mjs`, which the release job runs directly. Keep it that way for any validator added later: `validate-skill-governance.yml` only triggers on pull requests, so it never sees the merge commit a release is cut from — a separate workflow triggered by the same push can be red while a release still goes out. The release job's steps carry no `if:` of their own; the version-comparison step fails the job outright, so everything after it already runs only on a real release.
 - The tag is created by the release, not before it. `gh release create --target` does both in one API call, so a failed run can't leave a tag behind with no release attached to it.
 
+### Release checklist
+
+Check each row in the release PR:
+
+| Check | Why |
+| --- | --- |
+| The version is bumped in `plugin/.claude-plugin/plugin.json` and `marketplace.json`, and they match. | The `Release` workflow refuses a release without it. |
+| **No change to `plugin/.mcp.json` while users may still have local edits to it.** | VS Code's Local harness installs this repository as a git clone (`~/.vscode/agent-plugins/github.com/jfrog/vscode-plugin`) and updates it with `git fetch` + `git merge --ff-only`. `/jfrog-init` in jfrog-skills before ASP-200 wrote the JPD host into that clone's `plugin/.mcp.json`. For those users, a release that changes the file fails to update with "Your local changes … would be overwritten", and they stay on the old version for good. From ASP-200 on, `/jfrog-init` restores the file, but only when the user runs it again. Change the file only after something restores it without the user (for example a SessionStart hook), and after that release has been out for at least a day so auto-update has applied it. Say in the PR that you checked. |
+
 ## Reporting Issues
 
 Open a [GitHub issue](https://github.com/jfrog/vscode-plugin/issues) with:
