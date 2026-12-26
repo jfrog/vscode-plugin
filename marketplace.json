@@ -2,16 +2,41 @@
   "schemaVersion": "1.0",
   "name": "jfrog-agent-plugins",
   "owner": {
-    "name": "JFrog",
-    "email": "support@jfrog.com"
+    "name": "JFrog Ltd.",
+    "email": "devrel@jfrog.com"
+  },
+  "metadata": {
+    "description": "Official JFrog plugins for VS Code and GitHub Copilot"
   },
   "plugins": [
     {
       "name": "jfrog",
-      "description": "JFrog Platform integration with MCP, security skills, and supply-chain best practices",
-      "version": "1.2.15",
+      "description": "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory",
+      "version": "1.2.16",
+      "author": {
+        "name": "JFrog Ltd.",
+        "email": "devrel@jfrog.com",
+        "url": "https://jfrog.com"
+      },
+      "homepage": "https://jfrog.com",
+      "repository": "https://github.com/jfrog/vscode-plugin",
       "license": "Apache-2.0",
       "source": "plugin",
+      "category": "security",
+      "keywords": [
+        "jfrog",
+        "artifactory",
+        "xray",
+        "security",
+        "devops",
+        "supply-chain",
+        "artifacts",
+        "curation",
+        "agent-guard",
+        "package-resolution",
+        "ai-catalog",
+        "mcp"
+      ],
       "categories": [
         "security",
         "artifact-management",
