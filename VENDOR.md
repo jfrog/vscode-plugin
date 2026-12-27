@@ -40,7 +40,7 @@ either one.
 
 The session-start and package-resolution modules under
 [`plugin/modules/`](plugin/modules/) are vendored from
-[`JFROG/jfrog-agent-hooks`](https://github.com/JFROG/jfrog-agent-hooks) at
+`JFROG/jfrog-agent-hooks` (not public) at
 the pin recorded in
 [`.github/scripts/sync-modules-vendor.json`](.github/scripts/sync-modules-vendor.json).
 [`.github/scripts/sync-modules.mjs`](.github/scripts/sync-modules.mjs) performs
