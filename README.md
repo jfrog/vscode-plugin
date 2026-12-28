@@ -19,7 +19,7 @@ The JFrog plugin provides the following capabilities, grouped by component:
 | Component | Feature                            | Description                                                                                                                                                                                                                                                        |
 | --------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **MCP**   | JFrog MCP server                   | Remote JFrog MCP server auto-attached to every session via `.mcp.json` at `https://${JFROG_PLATFORM_URL}/mcp` (OAuth, no API keys). When the plugin calls the JFrog MCP server, it adds an `X-Agent-Plugin` header with the name of your coding agent. |
-| **Hook**  | MCP server alignment               | Secures installed plugins' `mcp.json` and `.mcp.json` server commands with JFrog Agent Guard at Copilot SessionStart.                                                                                                                                            |
+| **Hook**  | MCP server check                   | At Copilot SessionStart, tells you to run `/jfrog-migrate-mcps` when your admin's MCP allowlist would block an MCP. It changes no file.                                                                                                                         |
 | **Skill** | Agent Guard                        | Copilot manages MCPs through the JFrog Agent Guard. Through it you can discover, install, configure, update, and remove MCP servers from the JFrog AI Catalog approved for your project, and authenticate to remote HTTP MCPs via OAuth, API key, or bearer token. |
 | **Hook**  | Agent Package Resolution (Preview) | Inject Artifactory routing instructions at the start of each Copilot session.                                                                                                                                                                                      |
 | **Hook**  | Skills governance                  | Check the skills you invoke against your JFrog governance policy and block the ones it disallows. Covers the three entry points that carry a skill's identity: `/<skill-name>`, Copilot's `read_file` of a `SKILL.md`, and its `skill` tool. Coverage differs by surface — see [Skills governance](#skills-governance). |
@@ -50,7 +50,7 @@ You have four options for installing the plugin in VS Code. Pick whichever fits 
 VS Code runs Copilot chat sessions in an agent harness. The **Copilot** harness (the GitHub Copilot SDK, the same engine as the Copilot CLI) is the default for new chats. The **Local** harness is deprecated, and VS Code removes it in February 2027. This plugin supports both until then.
 
 - Pick the harness before you install, and use the same harness to verify the result (see [Verify](#verify)).
-- A plugin installed from a marketplace on the Copilot harness lives under `~/.copilot/installed-plugins/<marketplace>/<plugin>/` (`$COPILOT_HOME` replaces `~/.copilot`). One installed from source on the Local harness lives under `~/.vscode/agent-plugins/`. The MCP alignment hook and `/jfrog-init` look for the plugin's `.mcp.json` in both places.
+- A plugin installed from a marketplace on the Copilot harness lives under `~/.copilot/installed-plugins/<marketplace>/<plugin>/` (`$COPILOT_HOME` replaces `~/.copilot`). One installed from source on the Local harness lives under `~/.vscode/agent-plugins/`. The JFrog MCP server URL hook and `/jfrog-init` look for the plugin's `.mcp.json` in both places.
 - Install the plugin from the Agent Customizations editor, from **Chat: Install Plugin from Source**, with the deep links below, or, in a Copilot-harness chat, with the `/plugin` commands in [Option 4](#option-4--copilot-harness-chat-commands). In a Copilot-harness chat, the `/plugin` dashboard lists installed plugins and offers **Update** for one with a newer version.
 - In the Copilot harness, MCP servers are read from `~/.copilot/mcp-config.json` and a workspace `.mcp.json`, not from the editor's `mcp.json`. Plugin MCP servers travel with the plugin.
 - On the Copilot harness, a plugin update replaces the plugin folder, so the JFrog MCP server's url goes back to the `${JFROG_PLATFORM_URL}` placeholder. The hook writes your JFrog host again after the first message of the next chat, so the first JFrog tool call in that chat can still fail (see [JFrog MCP server URL](#jfrog-mcp-server-url)).
@@ -220,7 +220,7 @@ governance configuration.
 
 ### JFrog MCP server URL
 
-At Copilot `SessionStart`, before the MCP server alignment below, the plugin checks its own `.mcp.json`. If the `jfrog` server's url still holds the `${JFROG_PLATFORM_URL}` placeholder, the hook writes the URL of the JFrog CLI's default server, or of the only configured server. It doesn't need an AI Governance project.
+At Copilot `SessionStart`, the plugin checks its own `.mcp.json`. If the `jfrog` server's url still holds the `${JFROG_PLATFORM_URL}` placeholder, the hook writes the URL of the JFrog CLI's default server, or of the only configured server. It doesn't need an AI Governance project.
 
 The hook leaves the file alone when:
 
@@ -231,57 +231,29 @@ The hook leaves the file alone when:
 
 Copilot reads `.mcp.json` when a chat opens, and the hook runs only after your first message. JFrog tool calls in the first reply can therefore fail with `invalid MCP server URL`. In our tests on Windows and macOS, the new URL worked from the second message on. Send your request again, or start a new chat if it still fails. The agent is asked to end its first answer with this advice. To avoid the failed first call, set `JFROG_PLATFORM_URL`.
 
-### MCP server alignment
+### MCP server check
 
-At Copilot `SessionStart`, the plugin discovers MCP configuration files owned by
-installed agent plugins and passes them to Agent Guard's shared
-`--rewrite-mcp-json` pipeline. Agent Guard rewrites eligible server commands so
-they run through the configured JFrog project policy. The hook is fail-open and
-has a 60-second limit; the rewrite pipeline itself is budgeted at 35 seconds.
-A cold `npx` fetch of Agent Guard can consume the remaining time, in which case
-the hook still returns success and does not rewrite files in that session. A
-later session with a warm cache retries. Disabled, unchanged, or failed
-rewrites do not block a chat.
+At Copilot `SessionStart`, the plugin checks the MCPs that the VS Code Copilot
+harness and Copilot CLI load: `~/.copilot/mcp-config.json` (`$COPILOT_HOME` when
+set), the workspace `.github/mcp.json` (when there is no `.mcp.json`), and the
+plugin `.mcp.json` files. When the admin sets `allowedMcpServers` in the GitHub
+Copilot managed settings and no rule allows an MCP, Copilot shows one line
+telling you to run `/jfrog-migrate-mcps`. The check reads the allowlist from the
+macOS managed preferences (`com.github.copilot`), the Windows registry
+(`HKLM\SOFTWARE\Policies\GitHubCopilot`), or
+`/etc/github-copilot/managed-settings.json` on Linux. It never writes a file.
 
-Discovery checks both `mcp.json` and `.mcp.json`, in that order, under
-`~/.copilot/installed-plugins/{marketplace}/{plugin}`,
-`~/.copilot/installed-plugins/_direct/{id}`,
-`~/.vscode/agent-plugins/…`, and the VS Code runtime plugin tree
-(`~/Library/Application Support/Code/agentPlugins` on macOS,
-`%APPDATA%\Code\agentPlugins` on Windows, `$XDG_CONFIG_HOME/Code/agentPlugins`
-on Linux), plus this plugin's own configs next to the adaptor.
+Copilot reads the workspace `.mcp.json`, which Claude Code uses, in place of
+`.github/mcp.json`, and an entry there wins over one of the same name in
+`mcp-config.json`. Its Agent Guard entries are pinned to a version for Claude
+Code, so the Copilot allowlist blocks them, and `/jfrog-migrate-mcps` leaves
+them alone. For a blocked MCP in that file, the line tells you to install the
+MCP for Copilot with the `jfrog-mcp-management` skill at user scope, under
+another name.
 
-VS Code loads plugin MCP servers from its own per-install copy under
-`Code/agentPlugins`, so both that copy and the install tree it came from are
-rewritten. Otherwise the running servers stay unsecured until VS Code re-copies
-the plugin.
-
-Default discovery only walks stable VS Code (`Code/agentPlugins`). Only plugin
-MCP configurations are considered. The hook never rewrites user
-`mcp.json` under `Code/User`, `Code - Insiders/User`, or `VSCodium/User`, or a
-workspace `.vscode/mcp.json` (including when the override root is the resolved
-path of a `.vscode` symlink).
-
-Environment controls:
-
-- `JF_AGENT_REWRITE_MCP_JSON_DISABLE=1` disables rewriting.
-- `JF_AGENT_REWRITE_MCP_JSON_FORCE=1` ignores the current-state marker and
-  forces a refresh.
-- This hook always uses the pinned `@jfrog/agent-guard` version shipped with
-  the plugin; `JFROG_AGENT_GUARD_VERSION=latest` is not honored here.
-- `JF_ALIGN_MCP_JSON_ROOTS` replaces the default Copilot installed-plugins,
-  `~/.vscode/agent-plugins`, and `Code/agentPlugins` roots (and skips this
-  plugin's own configs).
-  Separate roots with colon or comma on macOS/Linux, and semicolon or
-  comma on Windows. Overrides may point outside the default, but discovery
-  still rejects workspace `.vscode` and `Code` / `Code - Insiders` /
-  `VSCodium` `User` configs and symlinks escaping an override root.
-
-If the alignment pipeline changes any discovered configuration bytes, even if
-the pipeline later times out or reports a failure, Copilot displays:
-`JFrog Agent Guard secured your plugins' MCP servers. Run Developer: Reload Window to reconnect.`
-Use the Command Palette command **Developer: Reload Window** before using the
-rewritten MCP servers.
+To move your existing MCPs to JFrog Agent Guard, run `/jfrog-migrate-mcps`, and
+`/jfrog-migrate-mcps restore` to undo it. The plugin doesn't convert MCPs at
+session start.
 
 ### Discover, inspect, and install MCPs
 
@@ -351,7 +323,7 @@ When a policy block carries a waiver scope, the block message shows the command 
 - Run `/jfrog-init` to set the AI Governance server and project; the hook passes that server to the Agent Guard. For an entitled account with a server set but no project, skills are **blocked** with a message telling you what to set; with no server set they are **allowed**, per the table above.
 - **Node.js (≥ 20) with `npx` on your `PATH`** — the hook resolves the Agent Guard through `npx`. If `npx` is missing or the Agent Guard fails, governed actions are allowed unchecked, and the hook writes the cause to stderr. That fail-open does **not** cover `node` itself: if `node` is missing or too old to run the launcher, the hook command fails before it starts, and VS Code denies every tool call (`PreToolUse` treats any exit other than 0 as a deny).
 - **Windows, macOS, and Linux.** The hook command is `node` plus `modules/core/enforce-skill.mjs`. VS Code runs that string with PowerShell on a normal Windows session, which cannot parse a POSIX one-liner, so the launcher computes the deadline and starts `npx` itself (on Windows, npm's `npx-cli.js` run by `node` with no shell, falling back to `npx.cmd` through `cmd.exe`). Agent Guard still decides allow or deny. If `npx` cannot start or Agent Guard fails, the hook returns `{}` with exit 0 and the skill is allowed.
-- **Unlike the MCP alignment hook, this one does not pin the Agent Guard version.** It always resolves the latest published release, so a governance fix reaches you without waiting for a plugin release. `JFROG_AGENT_GUARD_REPO` still redirects the registry.
+- **This hook does not pin the Agent Guard version.** It always resolves the latest published release, so a governance fix reaches you without waiting for a plugin release. `JFROG_AGENT_GUARD_REPO` still redirects the registry.
 - **Coverage limits.** `github.copilot.chat.skillTool.enabled` is **off by default**, and with it off Copilot registers no `skill` tool — it instructs the model to read the matching `SKILL.md` with its `read_file` tool instead. That call reaches the `PreToolUse` hook and the Agent Guard governs it, so a default install is covered through `read_file` rather than through the skill tool. What is *not* covered: skills contributed by other extensions (`contributes.chatSkills`) are not searched, and neither are folders added through `chat.agentSkillsLocations`. A skill's content can also be reached without a governed surface — through a subagent, a terminal command, or a text search — and hooks are a VS Code Preview feature that can be disabled organization-side with no signal. An absence of blocks never by itself means a skill was allowed.
 - **Cost per call.** VS Code parses `matcher` for Claude Code compatibility but ignores its value, so the `PreToolUse` hook runs on *every* tool call, and `UserPromptSubmit` on every prompt. The prompt hook revalidates the Agent Guard against the registry; the tool hook reads that from cache, which is what keeps the per-call cost down.
 - To turn enforcement off, remove the `UserPromptSubmit` and `PreToolUse` entries from `plugin/hooks/hooks.json`.

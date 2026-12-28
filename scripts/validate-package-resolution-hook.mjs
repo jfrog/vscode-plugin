@@ -306,6 +306,7 @@ function runHooksThroughGuard(withNode) {
       "modules/copilot-session-start.mjs",
       "modules/core/enforce-skill.mjs",
       "scripts/vscode-align-mcp-json.mjs",
+      "scripts/copilot-mcp-check.mjs",
     ]) {
       writeFileSync(path.join(root, script), fake);
     }
@@ -385,7 +386,7 @@ function main() {
     }
   });
 
-  check("SessionStart runs package resolution and MCP alignment", () => {
+  check("SessionStart runs package resolution and the JFrog MCP server URL hook", () => {
     const config = JSON.parse(readFileSync(hooksFile, "utf8"));
     const hooks = (config?.hooks?.SessionStart ?? []).flatMap(
       (entry) => entry.hooks ?? [],
@@ -409,10 +410,10 @@ function main() {
     if (
       align.timeout !== 60 ||
       align.statusMessage !==
-        "Securing plugin MCP servers with JFrog Agent Guard…"
+        "Filling in the JFrog MCP server URL…"
     ) {
       throw new Error(
-        `unexpected MCP alignment hook: ${JSON.stringify(align)}`,
+        `unexpected JFrog MCP server URL hook: ${JSON.stringify(align)}`,
       );
     }
   });
@@ -444,6 +445,7 @@ function main() {
     const expected = [
       "modules/copilot-session-start.mjs package-resolution",
       "scripts/vscode-align-mcp-json.mjs session-start",
+      "scripts/copilot-mcp-check.mjs",
       "modules/core/enforce-skill.mjs --client vscode",
       "modules/core/enforce-skill.mjs --client vscode --prefer-offline",
     ];

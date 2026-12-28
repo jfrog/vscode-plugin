@@ -2,15 +2,18 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
-import { resolvePluginRoot } from "./vscode-mcp-json-discover.mjs";
+/** The plugin root: the parent of scripts/, where this file is. */
+export function resolvePluginRoot(moduleUrl = import.meta.url) {
+  return path.dirname(path.dirname(fileURLToPath(moduleUrl)));
+}
 
 /**
  * Time limit for the substitution. jfrog-init gives each of its two jf calls
  * 30 seconds, because `jf config show` can wait on a macOS Keychain prompt; 15
- * seconds covers node start-up and a prompt answered promptly. The rest of the
- * hook's 60 seconds goes to the pipeline that runs after it: the Agent Guard
- * check, the 35-second rewrite and stopping a stuck child. A test pins that sum.
+ * seconds covers node start-up and a prompt answered promptly, within the
+ * hook's 60 seconds.
  *
  * spawnSync stops only the node child at the limit, so a Keychain prompt that jf
  * opened can stay on screen. Answering it late does no harm: the next session
@@ -21,8 +24,8 @@ export const FILL_TIMEOUT_MS = 15_000;
 /**
  * jf.mjs comes from the vendored skills tree. It is imported here, inside a try,
  * not with a static import: if a skills sync renamed one of these exports, a
- * static import would fail at module linking and stop the whole hook, Agent
- * Guard alignment included. See VENDOR.md.
+ * static import would fail at module linking and stop the whole hook. See
+ * VENDOR.md.
  */
 async function loadJfHelpers() {
   try {

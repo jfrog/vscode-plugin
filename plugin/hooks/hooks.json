@@ -15,7 +15,14 @@
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh\" ../scripts/vscode-align-mcp-json.mjs session-start",
             "windows": "cmd /d /c \"${CLAUDE_PLUGIN_ROOT}\\modules\\core\\node-guard.cmd\" ..\\scripts\\vscode-align-mcp-json.mjs session-start",
             "timeout": 60,
-            "statusMessage": "Securing plugin MCP servers with JFrog Agent Guard…"
+            "statusMessage": "Filling in the JFrog MCP server URL…"
+          },
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/modules/core/node-guard.sh\" ../scripts/copilot-mcp-check.mjs",
+            "windows": "cmd /d /c \"${CLAUDE_PLUGIN_ROOT}\\modules\\core\\node-guard.cmd\" ..\\scripts\\copilot-mcp-check.mjs",
+            "timeout": 10,
+            "statusMessage": "Checking MCP servers against JFrog Agent Guard…"
           }
         ]
       }
